@@ -730,6 +730,7 @@ async function prepararSimulacro(tipo, botonClicado, dificultad = 'tots') {
     botones.forEach(b => b.disabled = true);
 
     preguntas = [];
+    const perTemaSim = []; // { lista, seleccionadas } de cada tema (per poder canviar repetides al Simulacre Oficial)
     
     for (const [idTema, cantidadOriginal] of Object.entries(PESOS_SIMULACRO)) {
         let cantidad = cantidadOriginal;
@@ -744,15 +745,67 @@ async function prepararSimulacro(tipo, botonClicado, dificultad = 'tots') {
             let listaTema = await cargarPreguntas(idTema); 
             if (listaTema.length > 0) {
                 let seleccionadas = filtrarPreguntasPorDificultad(listaTema, cantidad, dificultad);
-                preguntas = preguntas.concat(seleccionadas); 
+                perTemaSim.push({ lista: listaTema, seleccionadas: seleccionadas });
             }
         }
     }
+
+    // Simulacre Oficial (80): com a màxim SIM_MAX_REPETIDES preguntes que ja van sortir als últims simulacres
+    if (tipo === 'oficial') await limitarRepetidesSimulacre(perTemaSim, dificultad);
+    perTemaSim.forEach(t => { preguntas = preguntas.concat(t.seleccionadas); });
     
     if(preguntas.length === 0){ alert("Error al carregar"); location.reload(); return; }
     
     mezclar(preguntas);
     iniciarTest();
+}
+
+// --- SIMULACRE OFICIAL SENSE REPETIR: màxim 8 preguntes (10%) que ja van sortir als últims simulacres ---
+// Es miren les preguntes dels últims SIM_MEMORIA simulacres oficials amb detall (mòbil o pestanya SimulacresDetall).
+// La tria es fa com sempre (aleatòria / per dificultat) i, si surten més de SIM_MAX_REPETIDES repetides, les que
+// sobren es canvien per preguntes noves del MATEIX tema (i, si pot ser, de la mateixa dificultat). Si un tema no
+// té prou preguntes noves, aquella repetida es queda: el simulacre sempre té les seves 80.
+const SIM_MEMORIA = 3;          // quants simulacres enrere es miren (3 = més o menys l'última setmana) (Editable)
+const SIM_MAX_REPETIDES = 8;    // màxim de preguntes repetides per simulacre de 80 (10%) (Editable)
+
+async function idsUltimsSimulacres() {
+    const ids = new Set();
+    try {
+        const sims = todosSimulacros()
+            .filter(r => r.tipus === 'oficial' && tieneDetall(r))
+            .sort((a, b) => b.ts - a.ts)
+            .slice(0, SIM_MEMORIA);
+        const detalls = await Promise.all(sims.map(r => obtenerDetall(r.id).catch(() => null)));
+        detalls.forEach(det => { if (det && det.items) det.items.forEach(it => { if (it.id) ids.add(String(it.id)); }); });
+    } catch (e) { console.warn("No s'han pogut llegir els últims simulacres", e); }
+    return ids;
+}
+
+async function limitarRepetidesSimulacre(perTemaSim, dificultad) {
+    const vistes = await idsUltimsSimulacres();
+    if (!vistes.size) return;
+    const esVista = q => vistes.has(String(q.id || ''));
+    const repetides = [];
+    perTemaSim.forEach((t, it) => t.seleccionadas.forEach((q, iq) => { if (esVista(q)) repetides.push({ it: it, q: q }); }));
+    let sobren = repetides.length - SIM_MAX_REPETIDES;
+    if (sobren <= 0) return;
+    mezclar(repetides); // quines es canvien: a l'atzar
+    for (const rep of repetides) {
+        if (sobren <= 0) break;
+        const t = perTemaSim[rep.it];
+        const triades = new Set(t.seleccionadas);
+        let noves = t.lista.filter(q => !triades.has(q) && !esVista(q));
+        if (!noves.length) continue; // aquest tema no en té de noves: es queda la repetida
+        if (dificultad !== 'tots') { // si pot ser, una de la mateixa dificultat (difícil o no) que la que surt
+            const esDif = q => obtenerDificultadPregunta(q.id) === 'dificil';
+            const mateixa = noves.filter(q => esDif(q) === esDif(rep.q));
+            if (mateixa.length) noves = mateixa;
+        }
+        const nova = noves[Math.floor(Math.random() * noves.length)];
+        t.seleccionadas[t.seleccionadas.indexOf(rep.q)] = nova;
+        sobren--;
+    }
+    if (sobren > 0) console.info(`Simulacre: ${sobren + SIM_MAX_REPETIDES} repetides (algun tema no té prou preguntes noves)`);
 }
 
 async function prepararQuiz(){
