@@ -636,7 +636,8 @@ async function cargarExamen(examId) {
                         d: celda(r, 4),
                         correcta: celda(r, 5).toLowerCase().trim(),
                         extra: celda(r, 6),
-                        tipus: tipus
+                        tipus: tipus,
+                        microtema: celda(r, 8).trim().toLowerCase() // tg1…te21: perquè l'examen compti per tema a les estadístiques
                     };
                 })
                 .filter(q => ES_ID_EXAMEN.test(q.id) && q.pregunta.length > 2);
@@ -1566,7 +1567,10 @@ function fmtNota(x) { return x.toFixed(2).replace('.', ','); }
 function fmtDelta(d) { const v = r2(d); return (v > 0 ? '+' : v < 0 ? '−' : '') + fmtNota(Math.abs(v)); }
 
 function notaSimulacro(r) { return r.n > 0 ? Math.max(0, (r.ok - r.ko * PENALIZACION_ERROR) / r.n * 10) : 0; }
-function esComparable(r) { return r.tipus === 'oficial' && r.dificultat === 'tots' && !!r.cegues; }
+// Un examen oficial fet des de l'app es guarda amb dificultat = id de l'examen (ex0124…) i compta com un simulacre de 80 més
+function esExamenSim(r) { return /^ex\d{4}$/.test(String(r.dificultat || '')); }
+function esComparable(r) { return r.tipus === 'oficial' && (r.dificultat === 'tots' || esExamenSim(r)) && !!r.cegues; }
+function nomExamenSim(r) { const ex = EXAMENES_OFICIALES.find(e => e.id === r.dificultat); return ex ? ex.nombre.replace('Convocatòria ', 'examen ') : r.dificultat; }
 function pasaTall(nota) { return r2(nota) >= r2(configSim.tall); }
 
 function sanearConfigSim(c) {
@@ -1647,18 +1651,22 @@ function guardarFilaLocalSim(fila) {
 }
 
 // Es crida des de final(): registra el simulacre oficial acabat (només si s'ha fet de principi a fi).
+// Els exàmens oficials (no les reserves opcionals) també es registren: compten com un simulacre de 80 més
+// (objectiu setmanal i estadístiques), però NO toquen el SRS (actualizarSRS ja ignora els ids exCCCC-NNN).
 function registrarSimulacroOficial() {
-    if (!simulacroActual || simulacroActual.tipus !== 'oficial' || modoExamen) return null;
+    const esExamen = !!(modoExamen && !modoExamen.enReservas);
+    if (!esExamen && (!simulacroActual || simulacroActual.tipus !== 'oficial' || modoExamen)) return null;
     const perTema = {};
     preguntas.forEach((q, i) => {
-        const tema = String(q.id || '').split('-')[0];
+        const tema = q.microtema || String(q.id || '').split('-')[0];
         if (!tema) return;
         const r = respuestasDadas[i];
         const k = (r && !r.blanca) ? (r.acierto ? 0 : 1) : 2;
         (perTema[tema] = perTema[tema] || [0, 0, 0])[k]++;
     });
     const fila = {
-        id: 's' + nuevoIdSimulacro(), ts: Date.now(), tipus: 'oficial', dificultat: simulacroActual.dificultat || 'tots',
+        id: 's' + nuevoIdSimulacro(), ts: Date.now(), tipus: 'oficial',
+        dificultat: esExamen ? modoExamen.id : (simulacroActual.dificultat || 'tots'),
         cegues: !!modoCiegas, n: preguntas.length, ok: aciertos, ko: fallos, bl: blancas, perTema: perTema, origen: 'app'
     };
     simulacroActual = null;                                       // un simulacre només es registra una vegada
@@ -1867,7 +1875,7 @@ function htmlStats() {
 
     const filas = [...serie].reverse().slice(0, MAX_FILES_HISTORIAL).map((r, i) => {
         const nota = notaSimulacro(r);
-        const etiq = esComparable(r) ? '' : ` · ${r.dificultat !== 'tots' ? r.dificultat : ''}${r.dificultat !== 'tots' && !r.cegues ? ' · ' : ''}${!r.cegues ? 'amb correcció' : ''}`;
+        const etiq = esExamenSim(r) ? ` · ${nomExamenSim(r)}${!r.cegues ? ' · amb correcció' : ''}` : esComparable(r) ? '' : ` · ${r.dificultat !== 'tots' ? r.dificultat : ''}${r.dificultat !== 'tots' && !r.cegues ? ' · ' : ''}${!r.cegues ? 'amb correcció' : ''}`;
         const interior = `<span class="d">${fechaCorta(r.ts)} · ${horaCorta(r.ts)}${etiq}${r.pendiente ? ' ·&nbsp;📱' : ''}</span>` +
             `<b>${fmtNota(nota)}</b><span class="m ${pasaTall(nota) ? 'si' : 'no'}">${pasaTall(nota) ? '≥ tall' : '< tall'}</span>` +
             `<span class="n">✓${r.ok} ✗${r.ko} ○${r.bl}</span>`;
@@ -2000,7 +2008,7 @@ function construirDetall(fila) {
         const marcada = resp && !resp.blanca ? resp.elegida : '';
         const res = !marcada ? 'bl' : (resp.acierto ? 'ok' : 'ko');
         return {
-            id: String(q.id || ''), t: String(q.id || '').split('-')[0], tp: q.tipusPregunta || '',
+            id: String(q.id || ''), t: q.microtema || String(q.id || '').split('-')[0], tp: q.tipusPregunta || '',
             r: res, m: marcada, c: q.correcta || '',
             ord: (ordenOpciones[i] || []).map(o => o.id).join(''),
             p: q.pregunta || '', tm: marcada ? (q[marcada] || '') : '', tc: q[q.correcta] || ''
