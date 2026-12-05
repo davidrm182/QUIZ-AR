@@ -637,7 +637,8 @@ async function cargarExamen(examId) {
                         correcta: celda(r, 5).toLowerCase().trim(),
                         extra: celda(r, 6),
                         tipus: tipus,
-                        microtema: celda(r, 8).trim().toLowerCase() // tg1…te21: perquè l'examen compti per tema a les estadístiques
+                        microtema: celda(r, 8).trim().toLowerCase(), // tg1…te21: perquè l'examen compti per tema a les estadístiques
+                        tipusPregunta: celda(r, 11).trim()
                     };
                 })
                 .filter(q => ES_ID_EXAMEN.test(q.id) && q.pregunta.length > 2);
@@ -2129,7 +2130,14 @@ async function abrirDetallSimulacro(simId) {
     const temas = [...new Set(det.items.map(it => it.t).filter(Boolean))];
     const actuals = new Map();
     const temasOk = new Set();
-    if (navigator.onLine) {
+    if (navigator.onLine && sim && esExamenSim(sim)) {
+        // Examen oficial: les preguntes (i el seu extra) viuen a la pestanya de l'examen, no a la del tema
+        try {
+            const filas = await cargarExamen(sim.dificultat);
+            filas.forEach(q => { if (q.id) actuals.set(q.id, q); });
+            if (filas.length) temas.forEach(t => temasOk.add(t));
+        } catch (e) { console.warn("No s'ha pogut carregar l'examen per a la revisió", e); }
+    } else if (navigator.onLine) {
         const res = await Promise.allSettled(temas.map(t => cargarPreguntas(t, true)));
         res.forEach((r, i) => {
             if (r.status !== 'fulfilled' || !r.value.length) return;
