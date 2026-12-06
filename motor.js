@@ -278,7 +278,7 @@ const EXAMENES_OFICIALES = [
     { id: "ex0124", nombre: "Convocatòria 01/24", detalle: "Model A · 8 reserves opcionals", pastilla: "80 preg." },
     { id: "ex0123", nombre: "Convocatòria 01/23", detalle: "Model A · 5 anul·lades · 3 reserves opcionals", pastilla: "80 preg." },
     { id: "ex0422", nombre: "Convocatòria 04/22", detalle: "Model A · 8 reserves opcionals", pastilla: "80 preg." },
-    { id: "ex0120", nombre: "Convocatòria 01/20", detalle: "Lliure accés · 1 anul·lada · 7 reserves opcionals", pastilla: "80 preg." }
+    { id: "ex0120", nombre: "Convocatòria 01/20", detalle: "Lliure accés · 1 anul·lada · 7 reserves opcionals", pastilla: "80 preg.", foraMitjana: true } // temari anterior a la guia actual
 ];
 // null fora dels exàmens oficials. Dins: { id, nombre, reservas: [...opcionals], enReservas: bool }
 let modoExamen = null;
@@ -1570,7 +1570,9 @@ function fmtDelta(d) { const v = r2(d); return (v > 0 ? '+' : v < 0 ? '−' : ''
 function notaSimulacro(r) { return r.n > 0 ? Math.max(0, (r.ok - r.ko * PENALIZACION_ERROR) / r.n * 10) : 0; }
 // Un examen oficial fet des de l'app es guarda amb dificultat = id de l'examen (ex0124…) i compta com un simulacre de 80 més
 function esExamenSim(r) { return /^ex\d{4}$/.test(String(r.dificultat || '')); }
-function esComparable(r) { return r.tipus === 'oficial' && (r.dificultat === 'tots' || esExamenSim(r)) && !!r.cegues; }
+// foraMitjana: examen amb temari antic (ex0120). Compta per a l'objectiu setmanal, però no per a la mitjana ni la gràfica
+function examenForaMitjana(r) { const ex = EXAMENES_OFICIALES.find(e => e.id === r.dificultat); return !!(ex && ex.foraMitjana); }
+function esComparable(r) { return r.tipus === 'oficial' && (r.dificultat === 'tots' || (esExamenSim(r) && !examenForaMitjana(r))) && !!r.cegues; }
 function nomExamenSim(r) { const ex = EXAMENES_OFICIALES.find(e => e.id === r.dificultat); return ex ? ex.nombre.replace('Convocatòria ', 'examen ') : r.dificultat; }
 function pasaTall(nota) { return r2(nota) >= r2(configSim.tall); }
 
@@ -1876,7 +1878,7 @@ function htmlStats() {
 
     const filas = [...serie].reverse().slice(0, MAX_FILES_HISTORIAL).map((r, i) => {
         const nota = notaSimulacro(r);
-        const etiq = esExamenSim(r) ? ` · ${nomExamenSim(r)}${!r.cegues ? ' · amb correcció' : ''}` : esComparable(r) ? '' : ` · ${r.dificultat !== 'tots' ? r.dificultat : ''}${r.dificultat !== 'tots' && !r.cegues ? ' · ' : ''}${!r.cegues ? 'amb correcció' : ''}`;
+        const etiq = esExamenSim(r) ? ` · ${nomExamenSim(r)}${examenForaMitjana(r) ? ' · no fa mitjana' : ''}${!r.cegues ? ' · amb correcció' : ''}` : esComparable(r) ? '' : ` · ${r.dificultat !== 'tots' ? r.dificultat : ''}${r.dificultat !== 'tots' && !r.cegues ? ' · ' : ''}${!r.cegues ? 'amb correcció' : ''}`;
         const interior = `<span class="d">${fechaCorta(r.ts)} · ${horaCorta(r.ts)}${etiq}${r.pendiente ? ' ·&nbsp;📱' : ''}</span>` +
             `<b>${fmtNota(nota)}</b><span class="m ${pasaTall(nota) ? 'si' : 'no'}">${pasaTall(nota) ? '≥ tall' : '< tall'}</span>` +
             `<span class="n">✓${r.ok} ✗${r.ko} ○${r.bl}</span>`;
@@ -1930,6 +1932,9 @@ function pintarEstadisticas() {
 // Bloc del resultat d'un simulacre oficial: nota vs tall, comparació amb l'anterior, mitjana històrica i objectiu setmanal.
 function htmlBloqueResultadoSim(fila) {
     if (!fila) return '';
+    if (esExamenSim(fila) && examenForaMitjana(fila)) {
+        return `<p class="st-aviso">${ico('aviso')}<span>Registrat i compta per a l'objectiu setmanal (${contarSemana(todosSimulacros())}/${configSim.objectiu}), però no fa mitjana: és d'abans de l'actualització de la guia. El trobaràs a «Tots els oficials».</span></p>`;
+    }
     if (!esComparable(fila)) {
         return `<p class="st-aviso">${ico('aviso')}<span>Registrat, però no compta a les estadístiques principals (només Mixt · a cegues). El trobaràs a «Tots els oficials».</span></p>`;
     }
