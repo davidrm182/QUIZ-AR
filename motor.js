@@ -296,6 +296,7 @@ async function validarPin(){
         document.getElementById("pantalla-bloqueo").classList.add("oculto");
         document.getElementById("contingut-protegit").classList.remove("oculto");
         generarChecks();
+        actualizarContadorEmpenta();
         cargarEnlaces(); // llista d'eines (Psicotècnics / Estudi); en segon pla, no frena l'entrada
         iniciarEstadisticas(); // estadístiques dels simulacres oficials (còpia local primer, Sheet en segon pla)
         sesionIniciada = true;
@@ -479,6 +480,7 @@ async function reintentarLecturaEnSegundoPlano() {
 
 function alPonerseAlDiaConLaNube() {
     actualizarAvisoNube();
+    actualizarContadorEmpenta();
     if (haySyncPendiente()) sincronizarSRSCloud({ verificar: true });
 }
 
@@ -2366,7 +2368,24 @@ function purgarIdsDeTemasDesconocidos() {
     return sobrantes.length;
 }
 
-async function prepararRepasoInteligente() {
+// «Empenta a ratxa 2»: preguntes amb ratxa 1 que ja et toquen. Amb un sol encert passen a ratxa 2.
+const MAX_EMPENTA = 40;
+function esEmpentable(stats, ara = Date.now()) {
+    return !!stats && stats.racha === 1 && proximoEfectivo(stats, ara) <= ara;
+}
+// Comptador de la pastilla del botó (sense descarregar res: surt del SRS local, ja fusionat amb el núvol)
+function actualizarContadorEmpenta() {
+    const el = document.getElementById("empenta-n");
+    if (!el) return;
+    const ara = Date.now();
+    const validos = new Set([...TEMAS_GENERAL, ...TEMAS_ESPECIFICO].map(t => t.id));
+    const n = Object.keys(cerebroSRS).filter(id => validos.has(String(id).split('-')[0]) && esEmpentable(cerebroSRS[id], ara)).length;
+    el.textContent = n > 0 ? String(n) : "cap";
+}
+
+// modo: 'normal' (Repàs Intel·ligent de sempre) | 'empenta' (només ratxa 1 pendents)
+async function prepararRepasoInteligente(modo = 'normal') {
+    const esEmpenta = modo === 'empenta';
     if (!navigator.onLine) {
         return alert("Necessites internet per descarregar tot el temari i analitzar-lo.");
     }
@@ -2376,7 +2395,7 @@ async function prepararRepasoInteligente() {
     const temesRepas = leerTemesRepas();
     const todosLosTemas = temesRepas.length > 0 ? temesRepas : [...TEMAS_GENERAL, ...TEMAS_ESPECIFICO].map(t => t.id);
 
-    const btn = document.getElementById("btn-srs");
+    const btn = document.getElementById(esEmpenta ? "btn-empenta" : "btn-srs");
     const contenidoOriginal = btn ? btn.innerHTML : "";
     if(btn) { btn.innerText = `⏳ Analitzant ${todosLosTemas.length} ${todosLosTemas.length === 1 ? 'tema' : 'temes'}...`; btn.disabled = true; }
     const restaurarBoto = () => { if(btn) { btn.innerHTML = contenidoOriginal; btn.disabled = false; } };
@@ -2422,7 +2441,12 @@ async function prepararRepasoInteligente() {
         pendientes.sort((a, b) => b.urgencia - a.urgencia);
         mezclar(nuevas);
 
-        preguntas = [...pendientes.slice(0, 30).map(p => p.q), ...nuevas.slice(0, 10)];
+        if (esEmpenta) {
+            // Només les de ratxa 1 que toquen, les més endarrerides primer. Cap pregunta nova.
+            preguntas = pendientes.filter(p => esEmpentable(cerebroSRS[p.q.id], ara)).slice(0, MAX_EMPENTA).map(p => p.q);
+        } else {
+            preguntas = [...pendientes.slice(0, 30).map(p => p.q), ...nuevas.slice(0, 10)];
+        }
         mezclar(preguntas);
 
         if (temasFallidos.length > 0) {
@@ -2431,7 +2455,11 @@ async function prepararRepasoInteligente() {
 
         if (preguntas.length === 0) {
             const onTemes = temesRepas.length > 0 ? ` a ${temesRepas.join(', ')}` : '';
-            alert(hayFiltroTipus
+            if (esEmpenta) {
+                alert(hayFiltroTipus || temesRepas.length > 0
+                    ? `Cap pregunta de ratxa 1 pendent amb els filtres actuals${onTemes}. Prova traient filtres.`
+                    : "Cap pregunta de ratxa 1 pendent! Totes les que tocaven ja són a ratxa 2 o més 💪");
+            } else alert(hayFiltroTipus
                 ? `No tens res pendent de «${nomFiltreEstudi()}»${onTemes} per avui. Prova traient algun filtre.`
                 : temesRepas.length > 0
                     ? `No tens res pendent${onTemes} per avui! Prova amb altres temes o torna a tots.`
