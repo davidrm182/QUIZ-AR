@@ -220,9 +220,31 @@
         /* Pantalla d'exàmens oficials */
         .lista-examens { display: flex; flex-direction: column; gap: 12px; }
         .nota-examens { font-size: 13.5px; line-height: 1.45; color: var(--muted); }
-        .btn-examen { min-height: 76px; }
-        .btn-examen .nom-examen { display: flex; flex-direction: column; gap: 3px; }
-        .btn-examen small { font-size: 12.5px; font-weight: 500; line-height: 1.3; opacity: .8; }
+        /* targetes d'examen: nom, pastilla i les 3 últimes notes (💻 ordinador · ✍️ a mà) */
+        .lista-examens.graella { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+        .btn-examen-card {
+            display: flex; flex-direction: column; align-items: center; gap: 6px;
+            padding: 12px 8px 10px; border-radius: 16px; cursor: pointer;
+            border: var(--bw) solid var(--line); background: var(--surface); color: var(--text);
+            font: 700 16px 'Inter', sans-serif;
+        }
+        .btn-examen-card:hover { border-color: var(--cta); }
+        .btn-examen-card:disabled { opacity: .6; cursor: default; }
+        .ex-nom { display: inline-flex; align-items: center; gap: 6px; }
+        .ex-nom .ico { width: 18px; height: 18px; color: var(--muted); }
+        .pastilla-ex { font: 700 11px/1.5 'Inter', sans-serif; padding: 0 8px; border-radius: 999px; background: var(--surface2); color: var(--muted); }
+        .nx-fila { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; justify-content: center; }
+        .nx { font: 700 12px/1.5 'Inter', sans-serif; min-width: 44px; padding: 0 5px; border-radius: 6px; text-align: center; white-space: nowrap;
+              border: 1px solid var(--line-soft); background: var(--bg); }
+        .nx-ico { font-size: 10px; margin-right: 2px; }
+        .nx-ok { color: var(--ok-ink); } .nx-mig { color: var(--warn-ink); } .nx-ko { color: var(--ko-ink); } .nx-gris { color: var(--muted); }
+        .nx-buida { border-color: transparent; background: transparent; color: var(--muted); min-width: 22px; }
+        .nx-mes { font: 700 11px 'Inter', sans-serif; color: var(--ok-ink); }
+        /* examen obsolet (temari anterior a la guia): ratllat i apagat, no avaluable */
+        .btn-examen-card.obsolet { opacity: .55; border-style: dashed; filter: grayscale(.6); }
+        .btn-examen-card.obsolet .ex-nom { text-decoration: line-through; text-decoration-thickness: 2px; }
+        .btn-examen-card.obsolet .nx { text-decoration: line-through; }
+        .pastilla-ex.pastilla-na { background: var(--ko-bg); color: #fff; letter-spacing: .3px; text-transform: uppercase; font-size: 9.5px; }
         .contador {
             min-width: 28px; height: 26px; padding: 0 8px; border-radius: 999px;
             background: var(--surface2); color: var(--fav);
@@ -647,7 +669,7 @@
         .st-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
         .st-form label { display: flex; flex-direction: column; gap: 4px; font: 600 12px 'Inter', sans-serif; color: var(--muted); min-width: 0; }
         .st-form label.ample { grid-column: 1 / -1; }
-        .st-form input { box-sizing: border-box; width: 100%; height: 44px; padding: 0 12px; background: var(--bg); color: var(--text); border: var(--bw) solid var(--line); border-radius: 12px; font: 500 15px 'Inter', sans-serif; color-scheme: inherit; }
+        .st-form input, .st-form select { box-sizing: border-box; width: 100%; height: 44px; padding: 0 12px; background: var(--bg); color: var(--text); border: var(--bw) solid var(--line); border-radius: 12px; font: 500 15px 'Inter', sans-serif; color-scheme: inherit; }
         .st-form input:focus-visible { outline: 2px solid var(--cta); outline-offset: 2px; }
         .st-form .btn { grid-column: 1 / -1; }
         .st-acces { display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; border: var(--bw) solid var(--line-soft); background: transparent; color: var(--text); border-radius: 14px; padding: 10px 14px; font: 600 14px 'Inter', sans-serif; cursor: pointer; text-align: left; margin-top: 4px; }
@@ -1049,7 +1071,7 @@
                     <span class="em">📝</span>
                     <span>Exàmens oficials<small>convocatòries anteriors</small></span>
                 </span>
-                <span class="contador">4</span>
+                <span class="contador">3</span>
             </button>
 
             <!-- APARTAT: EINES INTERACTIVES (novetat). La llista surt de la pestanya "Enllaços" del Sheet -->
@@ -1159,7 +1181,8 @@
             </div>
             <p class="nota-examens">Les preguntes surten en l'ordre original i amb les opcions tal com van sortir a l'examen. Les anul·lades no hi són. Es poden deixar en blanc. Compten com un simulacre de 80 més a les estadístiques i a l'objectiu setmanal, però no toquen el teu progrés ni entren al Repàs Intel·ligent.</p>
             <div class="sec-label">tria l'examen</div>
-            <div id="lista-examenes" class="lista-examens"></div>
+            <div id="lista-examenes" class="lista-examens graella"></div>
+            <p class="nota-examens">Cada caixeta és un dels 3 últims intents amb la seva nota (verd ≥ tall · ambre de 5 al tall · vermell &lt; 5) · 💻 ordinador · ✍️ a mà (s’afegeix a Estadístiques → «afegir a mà»). El 01/20 queda ratllat: temari obsolet, no avaluable.</p>
         </div>
 
         <div id="pantalla-quiz" class="card oculto">
@@ -1184,13 +1207,21 @@
             <details class="st-card st-manual">
                 <summary>+ afegir un simulacre oficial a mà</summary>
                 <div class="st-form">
+                    <label class="ample">Què has fet
+                        <select id="man-quin">
+                            <option value="tots">Simulacre de 80 (Mixt)</option>
+                            <option value="ex0124">Examen oficial 01/24 · a mà</option>
+                            <option value="ex0123">Examen oficial 01/23 · a mà</option>
+                            <option value="ex0422">Examen oficial 04/22 · a mà</option>
+                        </select>
+                    </label>
                     <label class="ample">Data i hora <input type="datetime-local" id="man-quan"></label>
                     <label>Correctes <input type="number" inputmode="numeric" min="0" id="man-ok"></label>
                     <label>Errors <input type="number" inputmode="numeric" min="0" id="man-ko"></label>
                     <label>En blanc <input type="number" inputmode="numeric" min="0" id="man-bl"></label>
                     <button type="button" class="btn btn-cta" onclick="anadirSimulacroManual()">afegir</button>
                 </div>
-                <p id="man-msg" class="st-peu">Es guarda com a Oficial · Mixt · a cegues. Han de sumar les preguntes del simulacre.</p>
+                <p id="man-msg" class="st-peu">Es guarda a cegues. Si és un examen oficial, a la seva targeta surt amb ✍️. Han de sumar 80 preguntes.</p>
             </details>
         </div>
 
@@ -1216,7 +1247,7 @@
 
     </div>
 
-    <!-- VERSIÓ 7.3: mapa de boles als simulacres (files de 20, salt directe a les en blanc) · 7.2: revisió dels simulacres de l'historial (pregunta per pregunta, amb l'extra en directe) · 6.4: convocatòria 04/22 + comptador d'exàmens automàtic · 6.3: exàmens oficials (convocatòries anteriors) · 6.2: nou aspecte (Bosc) + tema clar -->
+    <!-- VERSIÓ 7.4: targetes d'exàmens oficials amb les 3 últimes notes (💻/✍️) i el 01/20 ratllat com a no avaluable · 7.3: mapa de boles als simulacres (files de 20, salt directe a les en blanc) · 7.2: revisió dels simulacres de l'historial (pregunta per pregunta, amb l'extra en directe) · 6.4: convocatòria 04/22 + comptador d'exàmens automàtic · 6.3: exàmens oficials (convocatòries anteriors) · 6.2: nou aspecte (Bosc) + tema clar -->
     <script src="motor.js?v=7.4"></script>
 </body>
 
