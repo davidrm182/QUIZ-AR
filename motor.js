@@ -282,6 +282,9 @@ const EXAMENES_OFICIALES = [
 ];
 // null fora dels exàmens oficials. Dins: { id, nombre, reservas: [...opcionals], enReservas: bool }
 let modoExamen = null;
+const ULTIMES_NOTES_EXAMEN = 3; // caixetes de nota a cada targeta d'examen
+// Intent fet a mà (llapis i paper) = afegit des del formulari «afegir a mà» (ids que comencen per «m»); la resta, a l'app (ordinador)
+function esIntentAMa(r) { return /^m/i.test(String(r.id || '')); }
 const ES_ID_EXAMEN = /^ex\d{4}-\d+$/;
 
 // 2. LOGIN Y CARGA DE FAVORITOS / SRS DESDE LA NUBE
@@ -865,20 +868,41 @@ function prepararQuizFavs(){
 
 // --- EXÀMENS OFICIALS: pantalla de selecció, càrrega i reserves ---
 function generarExamenes() {
-    // Comptador del botó "Exàmens oficials" de l'inici: surt de la llista, així no queda desfasat quan s'afegeix un examen
+    // Comptador del botó "Exàmens oficials" de l'inici: només els avaluables (el 01/20 és obsolet)
     const contador = document.querySelector("#btn-examens .contador");
-    if (contador) contador.textContent = EXAMENES_OFICIALES.length;
+    if (contador) contador.textContent = EXAMENES_OFICIALES.filter(e => !e.foraMitjana).length;
     const cont = document.getElementById("lista-examenes");
     if (!cont) return;
     const iconoDoc = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg>';
-    cont.innerHTML = EXAMENES_OFICIALES.map(ex => `
-        <button class="btn btn-moss btn-examen" onclick="prepararExamen('${ex.id}', this)">
-            <span class="btn-izq">${iconoDoc}<span class="nom-examen">${ex.nombre}<small>${ex.detalle}</small></span></span>
-            <span class="pastilla">${ex.pastilla}</span>
-        </button>`).join("");
+    let todos = [];
+    try { todos = todosSimulacros(); } catch (e) { /* estadístiques encara no carregades */ }
+    cont.innerHTML = EXAMENES_OFICIALES.map(ex => {
+        // Intents d'aquest examen (els de l'app = 💻 ordinador; els afegits a mà = ✍️ llapis i paper)
+        const intents = todos.filter(r => r.tipus === 'oficial' && r.dificultat === ex.id).sort((a, b) => a.ts - b.ts);
+        const ult = intents.slice(-ULTIMES_NOTES_EXAMEN);
+        const caixes = ult.map(r => {
+            const nota = notaSimulacro(r), paper = esIntentAMa(r);
+            const cls = ex.foraMitjana ? 'nx-gris' : pasaTall(nota) ? 'nx-ok' : nota >= 5 ? 'nx-mig' : 'nx-ko';
+            const tip = `${fechaCorta(r.ts)} · ${paper ? 'a mà (llapis)' : 'ordinador'} · ${r.ok} bé, ${r.ko} malament, ${r.bl} en blanc`;
+            return `<span class="nx ${cls}" title="${tip}"><span class="nx-ico">${paper ? '✍️' : '💻'}</span>${fmtNota(nota)}</span>`;
+        });
+        while (caixes.length < ULTIMES_NOTES_EXAMEN) caixes.push('<span class="nx nx-buida">·</span>');
+        const mes = intents.length > ULTIMES_NOTES_EXAMEN ? `<b class="nx-mes">+${intents.length - ULTIMES_NOTES_EXAMEN}</b>` : '';
+        const etiqueta = ex.foraMitjana
+            ? '<span class="pastilla-ex pastilla-na">no avaluable</span>'
+            : `<span class="pastilla-ex">${ex.pastilla.replace(' preg.', '')}</span>`;
+        const titol = ex.foraMitjana ? `${ex.detalle} · temari obsolet: no compta` : ex.detalle;
+        return `
+        <button class="btn-examen-card${ex.foraMitjana ? ' obsolet' : ''}" onclick="prepararExamen('${ex.id}', this)" title="${titol}">
+            <span class="ex-nom">${iconoDoc}${ex.nombre.replace('Convocatòria ', '')}</span>
+            ${etiqueta}
+            <span class="nx-fila">${caixes.join('')}${mes}</span>
+        </button>`;
+    }).join("");
 }
 
 function abrirExamenes() {
+    generarExamenes(); // notes al dia (els intents poden haver arribat del Sheet després de carregar la pàgina)
     document.getElementById("pantalla-inicio").classList.add("oculto");
     document.getElementById("pantalla-examens").classList.remove("oculto");
     window.scrollTo(0, 0);
@@ -1793,6 +1817,7 @@ function anadirSimulacroManual() {
     const error = t => { msg.textContent = t; msg.className = 'st-peu st-err'; };
     const quan = val('man-quan');
     const ts = quan ? new Date(quan).getTime() : NaN; // datetime-local = hora local del dispositiu
+    const quin = (document.getElementById('man-quin') || {}).value || 'tots'; // 'tots' = simulacre Mixt · exCCCC = examen oficial fet a mà
     const ok = parseInt(val('man-ok'), 10), ko = parseInt(val('man-ko'), 10), bl = parseInt(val('man-bl'), 10);
     if (isNaN(ts)) return error("Posa la data i l'hora.");
     if (ts > Date.now() + 10 * 60000) return error("Aquesta data i hora són del futur.");
@@ -1801,7 +1826,7 @@ function anadirSimulacroManual() {
     if (n !== N_SIMULACRO_OFICIAL) return error(`Han de sumar ${N_SIMULACRO_OFICIAL} preguntes (ara en sumen ${n}).`);
     const repetit = todosSimulacros().some(r => r.ts === ts && r.ok === ok && r.ko === ko && r.bl === bl);
     if (repetit) return error("Aquest simulacre ja hi és.");
-    guardarFilaLocalSim({ id: 'm' + nuevoIdSimulacro(), ts: ts, tipus: 'oficial', dificultat: 'tots', cegues: true, n: n, ok: ok, ko: ko, bl: bl, perTema: null, origen: 'manual' });
+    guardarFilaLocalSim({ id: 'm' + nuevoIdSimulacro(), ts: ts, tipus: 'oficial', dificultat: quin, cegues: true, n: n, ok: ok, ko: ko, bl: bl, perTema: null, origen: 'manual' });
     ['man-ok', 'man-ko', 'man-bl'].forEach(id => { document.getElementById(id).value = ''; });
     msg.textContent = `Afegit: ${fmtNota(notaSimulacro({ n: n, ok: ok, ko: ko }))}.`;
     msg.className = 'st-peu st-okmsg';
@@ -1929,6 +1954,7 @@ function pintarEstadisticas() {
     }
     const cont = document.getElementById("stats-contingut");
     if (cont) cont.innerHTML = htmlStats();
+    generarExamenes(); // les targetes d'exàmens oficials mostren les últimes notes
 }
 
 // Bloc del resultat d'un simulacre oficial: nota vs tall, comparació amb l'anterior, mitjana històrica i objectiu setmanal.
